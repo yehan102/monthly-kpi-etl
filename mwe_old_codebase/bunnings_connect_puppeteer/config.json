@@ -1,0 +1,7 @@
+{
+  "data_directories": {
+    "raw": "./data/raw",
+    "working": "./data/working",
+    "derived": "./data/derived"
+  }
+}

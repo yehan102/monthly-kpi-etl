@@ -1,0 +1,48 @@
+watch:
+    uv run -- python main.py watch
+
+etl:
+    uv run -- python main.py etl
+
+help:
+    uv run -- python main.py help
+
+deno:
+    deno run --allow-sys --allow-env --allow-read --allow-write --allow-run --allow-net file.ts
+
+# Download monthly KPI xlsx files for all suppliers, then prepare CSVs for transform
+extract-kpi:
+    rm -rf error_logs
+    deno run --allow-sys --allow-env --allow-read --allow-write --allow-run --allow-net file.ts --kpi
+    uv run python main.py prepare
+
+# Download weekly action report files (GAP / INV / TSR) for all suppliers
+extract-weekly:
+    deno run --allow-sys --allow-env --allow-read --allow-write --allow-run --allow-net file.ts --weekly
+
+deps:
+    sudo pacman -S alsa-lib pango libxrandr libxrandr libxdamage libxcomposite libxkbcommon tealdeer pkgfile cups atk nss just deno pnpm
+    pnpm install
+    npx puppeteer browsers install chrome
+
+# Encrypt users.ts file with a password prompt (or use PASSWORD env var if set)
+encrypt:
+    #!/usr/bin/env bash
+    if [ -n "$PASSWORD" ]; then
+        echo "Using password from environment variable"
+        echo "$PASSWORD" | openssl enc -aes-256-cbc -salt -in users.ts -out users.ts.enc -pass stdin
+    else
+        openssl enc -aes-256-cbc -salt -in users.ts -out users.ts.enc
+    fi
+    echo "Encrypted users.ts to users.ts.enc"
+
+# Decrypt users.ts.enc file with a password prompt (or use PASSWORD env var if set)
+decrypt:
+    #!/usr/bin/env bash
+    if [ -n "$PASSWORD" ]; then
+        echo "Using password from environment variable"
+        echo "$PASSWORD" | openssl enc -aes-256-cbc -d -salt -in users.ts.enc -out users.ts -pass stdin
+    else
+        openssl enc -aes-256-cbc -d -salt -in users.ts.enc -out users.ts
+    fi
+    echo "Decrypted users.ts.enc to users.ts"

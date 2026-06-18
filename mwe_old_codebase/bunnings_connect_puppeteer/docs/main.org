@@ -1,0 +1,69 @@
+#+title: Bunnings Connect Downloader
+* Overview
+** Workflow
+  1. [[file:~/work/gforce/Projects/Pipeline/bunnings_connect_puppeteer/main.py::def extract][Extract]]
+     1. Calls the [[#puppeteer_scraper][Pupeteer Scraper]] by using =subprocess=
+        1. Deno runs a =.ts= script to download all available links from Chrome
+  2. [[file:~/work/gforce/Projects/Pipeline/bunnings_connect_puppeteer/main.py::def prepare][Prepare]]
+     1. Unzip all the zip files from Bunnings Connect
+     2. Clean up Excel Files
+        1. Convert =.xlsx= files into =.csv=
+        2. Remove Header and Footer so it conforms to a table structure
+  3. [[file:~/work/gforce/Projects/Pipeline/bunnings_connect_puppeteer/main.py::def transform][Transform]]
+     1. Sucks =.csv= Files into a =.duckdb= file
+     2. Exports each table as a =.parquet= (to Archive)
+  4. [[file:~/work/gforce/Projects/Pipeline/bunnings_connect_puppeteer/main.py::def load][Load]]
+     1. Upload the Data to Clickhouse
+     2. TODO Append to a portable Duckdb
+     3. TODO Append to a Docker Container
+  5. [[file:~/work/gforce/Projects/Pipeline/bunnings_connect_puppeteer/main.py::def archive][Archive]]
+     1. Upload the parquet files and duckdb to s3 bucket
+        1. Schema is:
+           #+begin_src python
+    oldest_date, newest_date = get_date_range(DERIVED / "all.duckdb")
+
+    # Create a filename based on date range
+    bucket_name = "bunnings-connect-datalake"
+    target_path = f"data/transformed/{oldest_date}_to_{newest_date}"
+    print(f"{bucket_name}/{target_path}")
+
+    configure_minio_client()
+           #+end_src
+
+           Config is:
+
+           #+begin_src json
+{
+	"version": "10",
+	"aliases": {
+		"bc": {
+			"url": "https://syd1.digitaloceanspaces.com",
+			"accessKey": "DO00A8QXH6V8BBQADKTM",
+			"secretKey": "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX",
+			"api": "s3v4",
+			"path": "auto"
+		},
+           #+end_src
+     2. TODO Upload a zip file of all raw artifacts to s3 bucket
+* Usage
+* Code Walkthrough
+** Pupeteer Scraper
+:PROPERTIES:
+:CUSTOM_ID: puppeteer_scraper
+:END:
+** ETL Python Script
+*** Extract
+calls [[#puppeteer_scraper][Pupeteer Scraper]].
+*** Prepare
+1. Unzip
+2. Converts xlsx into CSV
+   1. Necessary to pre-process out headings and footers
+*** Transform
+Sucks CSV into a duckdb then spits out parquet
+*** Load
+Upload to Clickhouse
+*** Archive
+Upload to S3 Bucket on Digital Ocean. Uses subprocess to call minio-client (must be in =$PATH= as =mcli= ).
+** Portable Extraction
+** Backup
+* Summary
