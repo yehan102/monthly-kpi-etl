@@ -36,8 +36,8 @@ def _handle_no_csv(e: IOException, con: DuckDBPyConnection, table_name: str, sch
 
 def _clean_column_names(con: DuckDBPyConnection, table_name: str):
     """Strip leading underscores from column names (e.g. _class → class)."""
-    df = con.execute(f"SELECT * FROM {table_name} LIMIT 0").pl()
-    for col in df.columns:
+    result = con.execute(f"SELECT * FROM {table_name} LIMIT 0")
+    for col in [desc[0] for desc in result.description]:
         clean = col.lstrip("_")
         if clean != col:
             con.execute(f'ALTER TABLE {table_name} RENAME COLUMN "{col}" TO "{clean}"')
@@ -51,16 +51,20 @@ def _save_parquet(con: DuckDBPyConnection, table_name: str, output_dir: Path):
 def _load(
     con: DuckDBPyConnection,
     output_dir: Path,
+    working_dir: Path,
     table_name: str,
     file_pattern: str,
     raw_schema: dict[str, str],
     select_expr: str,
 ):
     """Core loader: CSV glob → raw table → typed table → parquet."""
+    # Anchor the glob to working_dir so we never pick up CSVs from other
+    # directories (e.g. mwe_old_codebase) that happen to live under the repo root.
+    scoped_pattern = str(working_dir.resolve()) + "/" + file_pattern
     create_raw = f"""
     CREATE OR REPLACE TABLE {table_name}_raw AS
     SELECT * FROM read_csv(
-        '{file_pattern}',
+        '{scoped_pattern}',
         union_by_name   = true,
         null_padding    = true,
         filename        = true,
@@ -86,7 +90,7 @@ def _load(
 # Public loaders — one per KPI output table
 # ---------------------------------------------------------------------------
 
-def load_kpi_timeseries(con: DuckDBPyConnection, output_dir: Path):
+def load_kpi_timeseries(con: DuckDBPyConnection, output_dir: Path, working_dir: Path):
     """
     Load kpi_timeseries CSVs into DuckDB.
 
@@ -100,7 +104,7 @@ def load_kpi_timeseries(con: DuckDBPyConnection, output_dir: Path):
     | value         | DOUBLE  |
     """
     _load(
-        con, output_dir,
+        con, output_dir, working_dir,
         table_name="kpi_timeseries",
         file_pattern="**/*kpi_timeseries*.csv",
         raw_schema={
@@ -122,7 +126,7 @@ def load_kpi_timeseries(con: DuckDBPyConnection, output_dir: Path):
     )
 
 
-def load_kpi_by_state(con: DuckDBPyConnection, output_dir: Path):
+def load_kpi_by_state(con: DuckDBPyConnection, output_dir: Path, working_dir: Path):
     """
     Load kpi_by_state CSVs into DuckDB.
 
@@ -136,7 +140,7 @@ def load_kpi_by_state(con: DuckDBPyConnection, output_dir: Path):
     | value         | DOUBLE  |
     """
     _load(
-        con, output_dir,
+        con, output_dir, working_dir,
         table_name="kpi_by_state",
         file_pattern="**/*kpi_by_state*.csv",
         raw_schema={
@@ -158,14 +162,14 @@ def load_kpi_by_state(con: DuckDBPyConnection, output_dir: Path):
     )
 
 
-def load_kpi_by_dept(con: DuckDBPyConnection, output_dir: Path):
+def load_kpi_by_dept(con: DuckDBPyConnection, output_dir: Path, working_dir: Path):
     """
     Load kpi_by_dept CSVs into DuckDB.
 
     Same schema as kpi_by_state; dimension holds the department name.
     """
     _load(
-        con, output_dir,
+        con, output_dir, working_dir,
         table_name="kpi_by_dept",
         file_pattern="**/*kpi_by_dept*.csv",
         raw_schema={
@@ -187,14 +191,14 @@ def load_kpi_by_dept(con: DuckDBPyConnection, output_dir: Path):
     )
 
 
-def load_kpi_by_supplier(con: DuckDBPyConnection, output_dir: Path):
+def load_kpi_by_supplier(con: DuckDBPyConnection, output_dir: Path, working_dir: Path):
     """
     Load kpi_by_supplier CSVs into DuckDB.
 
     Same schema as kpi_by_state; dimension holds the supplier code+name.
     """
     _load(
-        con, output_dir,
+        con, output_dir, working_dir,
         table_name="kpi_by_supplier",
         file_pattern="**/*kpi_by_supplier*.csv",
         raw_schema={
@@ -216,7 +220,7 @@ def load_kpi_by_supplier(con: DuckDBPyConnection, output_dir: Path):
     )
 
 
-def load_kpi_by_store(con: DuckDBPyConnection, output_dir: Path):
+def load_kpi_by_store(con: DuckDBPyConnection, output_dir: Path, working_dir: Path):
     """
     Load kpi_by_store CSVs into DuckDB.
 
@@ -232,7 +236,7 @@ def load_kpi_by_store(con: DuckDBPyConnection, output_dir: Path):
     | value         | DOUBLE  |
     """
     _load(
-        con, output_dir,
+        con, output_dir, working_dir,
         table_name="kpi_by_store",
         file_pattern="**/*kpi_by_store*.csv",
         raw_schema={
@@ -258,7 +262,7 @@ def load_kpi_by_store(con: DuckDBPyConnection, output_dir: Path):
     )
 
 
-def load_kpi_by_item(con: DuckDBPyConnection, output_dir: Path):
+def load_kpi_by_item(con: DuckDBPyConnection, output_dir: Path, working_dir: Path):
     """
     Load kpi_by_item CSVs into DuckDB.
 
@@ -276,7 +280,7 @@ def load_kpi_by_item(con: DuckDBPyConnection, output_dir: Path):
     | status         | VARCHAR |
     """
     _load(
-        con, output_dir,
+        con, output_dir, working_dir,
         table_name="kpi_by_item",
         file_pattern="**/*kpi_by_item*.csv",
         raw_schema={

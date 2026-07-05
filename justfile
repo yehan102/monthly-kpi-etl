@@ -1,3 +1,6 @@
+download:
+    deno run --allow-all download.ts
+
 prepare:
     uv run python main.py prepare
 

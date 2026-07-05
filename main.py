@@ -19,6 +19,7 @@ Set POSTGRES_DSN in the environment (or a .env file) before running load/etl.
 import json
 import os
 import shutil
+import zipfile
 from pathlib import Path
 
 import duckdb
@@ -62,8 +63,35 @@ def _resolve(cli_value: Path | None, config_key: str, default: str) -> Path:
 # Prepare helpers
 # ---------------------------------------------------------------------------
 
+def _unzip_raw_files(raw_dir: Path) -> None:
+    """Unzip supplier zips, then unzip KPI.YYYYMM.zip files inside kpi_reports/."""
+    # Step 1: unzip top-level supplier zips (e.g. ACOL_9377778115306.zip)
+    top_zips = sorted(raw_dir.glob("*.zip"))
+    if top_zips:
+        print(f"Unzipping {len(top_zips)} supplier zip(s)...")
+        for zip_path in top_zips:
+            try:
+                with zipfile.ZipFile(zip_path, "r") as zf:
+                    zf.extractall(zip_path.parent)
+                print(f"  Extracted: {zip_path.name}")
+            except zipfile.BadZipFile:
+                print(f"  [WARN] Skipping bad zip: {zip_path.name}")
+
+    # Step 2: unzip KPI.YYYYMM.zip files inside kpi_reports/ subfolders
+    kpi_zips = sorted(raw_dir.rglob("kpi_reports/*.KPI.*.zip"))
+    if kpi_zips:
+        print(f"Unzipping {len(kpi_zips)} KPI report zip(s)...")
+        for zip_path in kpi_zips:
+            try:
+                with zipfile.ZipFile(zip_path, "r") as zf:
+                    zf.extractall(zip_path.parent)
+                print(f"  Extracted: {zip_path.name}")
+            except zipfile.BadZipFile:
+                print(f"  [WARN] Skipping bad zip: {zip_path.name}")
+
+
 def _get_kpi_files(directory: Path) -> list[Path]:
-    return sorted(directory.rglob("*.KPI.*.xlsx"))
+    return sorted(directory.rglob("*.xlsx"))
 
 
 def _convert_kpi_files_to_csv(working_dir: Path) -> None:
@@ -111,6 +139,8 @@ def prepare(
     working_dir = _resolve(working, "working", "./data/working")
     working_dir.mkdir(parents=True, exist_ok=True)
 
+    _unzip_raw_files(raw_dir)
+
     xlsx_files = sorted(raw_dir.rglob("*.KPI.*.xlsx"))
     print(f"Copying {len(xlsx_files)} KPI xlsx file(s) to working directory...")
     for src in xlsx_files:
@@ -145,7 +175,7 @@ def transform(
         for loader in ALL_LOADERS:
             table = loader.__name__.replace("load_", "")
             print(f"Loading {table}...")
-            loader(con, derived_dir)
+            loader(con, derived_dir, working_dir)
 
     print(f"Transform complete. DuckDB: {db_path}")
 
